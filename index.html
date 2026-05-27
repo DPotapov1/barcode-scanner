@@ -437,7 +437,7 @@
     <section class="card stack" id="emptyState">
       <h2 style="margin:0">Начало работы</h2>
       <div class="hint">
-        На вход лучше дать таблицу с колонками: <b>Артикул</b>, <b>Наименование</b>, <b>Штрихкод</b>. Если колонки называются иначе, после загрузки можно выбрать соответствие вручную.
+        На вход нужен шаблон с колонками: <b>Код</b>, <b>Артикул</b>, <b>Наименование</b>, <b>Количество</b>, <b>Штрихкод</b>. Код — главный уникальный идентификатор товара. Артикул может быть пустым, но колонка должна быть в файле.
       </div>
       <div class="row">
         <label class="file-label" for="fileInput2">Загрузить Excel/CSV</label>
@@ -451,12 +451,20 @@
       <div class="hint">Я попытался определить колонки автоматически. Если ошибся — выберите нужные поля и нажмите “Импортировать”.</div>
       <div class="mapping-grid">
         <div>
-          <label class="small" for="skuColumn">Артикул / SKU</label>
+          <label class="small" for="codeColumn">Код</label>
+          <select id="codeColumn"></select>
+        </div>
+        <div>
+          <label class="small" for="skuColumn">Артикул</label>
           <select id="skuColumn"></select>
         </div>
         <div>
           <label class="small" for="nameColumn">Наименование</label>
           <select id="nameColumn"></select>
+        </div>
+        <div>
+          <label class="small" for="qtyColumn">Количество</label>
+          <select id="qtyColumn"></select>
         </div>
         <div>
           <label class="small" for="barcodeColumn">Штрихкод</label>
@@ -610,8 +618,10 @@
       mappingPanel: document.getElementById("mappingPanel"),
       appPanel: document.getElementById("appPanel"),
       footerActions: document.getElementById("footerActions"),
+      codeColumn: document.getElementById("codeColumn"),
       skuColumn: document.getElementById("skuColumn"),
       nameColumn: document.getElementById("nameColumn"),
+      qtyColumn: document.getElementById("qtyColumn"),
       barcodeColumn: document.getElementById("barcodeColumn"),
       applyMappingBtn: document.getElementById("applyMappingBtn"),
       cancelMappingBtn: document.getElementById("cancelMappingBtn"),
@@ -696,8 +706,10 @@
     function guessColumn(headers, kind) {
       const normalized = headers.map(h => normalizeHeader(h));
       const patterns = {
-        sku: ["артикул", "sku", "offer", "offer_id", "код товара", "код", "vendor code", "vendorcode", "модель"],
+        code: ["код", "код товара", "code", "id", "item code", "product code"],
+        sku: ["артикул", "sku", "offer", "offer_id", "vendor code", "vendorcode", "модель"],
         name: ["наименование", "название", "товар", "имя", "name", "product", "description", "описание"],
+        qty: ["количество", "кол-во", "кол во", "qty", "quantity", "count", "остаток"],
         barcode: ["штрихкод", "штрих-код", "barcode", "bar code", "ean", "ean13", "ean-13", "upc", "gtin"]
       }[kind];
 
@@ -736,9 +748,11 @@
       appState.headers = headers;
       appState.fileName = fileName || "Список товаров";
 
+      populateColumnSelect(els.codeColumn, headers, guessColumn(headers, "code"));
       populateColumnSelect(els.skuColumn, headers, guessColumn(headers, "sku"));
       populateColumnSelect(els.nameColumn, headers, guessColumn(headers, "name"));
-      populateColumnSelect(els.barcodeColumn, headers, guessColumn(headers, "barcode"), true);
+      populateColumnSelect(els.qtyColumn, headers, guessColumn(headers, "qty"));
+      populateColumnSelect(els.barcodeColumn, headers, guessColumn(headers, "barcode"));
 
       renderPreview(rows.slice(0, 5), headers);
       els.emptyState.classList.add("hidden");
@@ -764,30 +778,45 @@
     }
 
     function applyMapping() {
+      const codeCol = els.codeColumn.value;
       const skuCol = els.skuColumn.value;
       const nameCol = els.nameColumn.value;
+      const qtyCol = els.qtyColumn.value;
       const barcodeCol = els.barcodeColumn.value;
 
-      if (!skuCol) {
-        alert("Выберите колонку с артикулом/SKU.");
+      if (!codeCol || !skuCol || !nameCol || !qtyCol || !barcodeCol) {
+        alert("Файл должен содержать колонки: Код, Артикул, Наименование, Количество, Штрихкод.");
         return;
       }
 
       const items = appState.rawRows
         .map((row, idx) => ({
-          id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${idx}-${Math.random()}`,
+          id: clean(row[codeCol]) || (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${idx}-${Math.random()}`),
           originalRowNumber: idx + 2,
+          code: clean(row[codeCol]),
           sku: clean(row[skuCol]),
-          name: nameCol ? clean(row[nameCol]) : "",
-          barcode: barcodeCol ? clean(row[barcodeCol]) : "",
-          scannedAt: barcodeCol && clean(row[barcodeCol]) ? new Date().toISOString() : "",
-          status: barcodeCol && clean(row[barcodeCol]) ? "scanned" : "new",
+          name: clean(row[nameCol]),
+          qty: clean(row[qtyCol]),
+          barcode: clean(row[barcodeCol]),
+          scannedAt: clean(row[barcodeCol]) ? new Date().toISOString() : "",
+          status: clean(row[barcodeCol]) ? "scanned" : "new",
           raw: row
         }))
-        .filter(item => item.sku || item.name || item.barcode);
+        .filter(item => item.code || item.sku || item.name || item.barcode);
 
       if (!items.length) {
         alert("Не нашёл строк с товарами. Проверьте файл и выбранные колонки.");
+        return;
+      }
+
+      const codes = items.map(i => i.code).filter(Boolean);
+      const uniqueCodes = new Set(codes);
+      if (codes.length !== items.length) {
+        alert("В колонке 'Код' есть пустые значения. Код должен быть заполнен у каждого товара.");
+        return;
+      }
+      if (uniqueCodes.size !== codes.length) {
+        alert("В колонке 'Код' есть дубли. Код должен быть уникальным.");
         return;
       }
 
@@ -847,7 +876,7 @@
           if (filter === "scanned" && !item.barcode) return false;
           if (filter === "duplicates" && (!item.barcode || !dupes.has(item.barcode))) return false;
           if (!q) return true;
-          const haystack = normalizeHeader(`${item.sku} ${item.name} ${item.barcode}`);
+          const haystack = normalizeHeader(`${item.code} ${item.sku} ${item.name} ${item.qty} ${item.barcode}`);
           return haystack.includes(q);
         });
     }
@@ -871,9 +900,10 @@
         return `
           <div class="${classes}" data-index="${index}">
             <div>
-              <div class="sku">${escapeHtml(item.sku || "Без артикула")}</div>
+              <div class="sku">Код: ${escapeHtml(item.code || "—")}</div>
+              <div class="name">Артикул: ${escapeHtml(item.sku || "—")} · Количество: ${escapeHtml(item.qty || "—")}</div>
               <div class="name">${escapeHtml(item.name || "")}</div>
-              <div class="barcode">${item.barcode ? escapeHtml(item.barcode) : "—"}</div>
+              <div class="barcode">Штрихкод: ${item.barcode ? escapeHtml(item.barcode) : "—"}</div>
             </div>
             <span class="badge ${badgeClass}">${badgeText}</span>
           </div>`;
@@ -897,8 +927,8 @@
 
       els.noSelection.classList.add("hidden");
       els.currentPanel.classList.remove("hidden");
-      els.currentSku.textContent = item.sku || "Без артикула";
-      els.currentName.textContent = item.name || "";
+      els.currentSku.textContent = item.code ? `Код: ${item.code}` : "Код: —";
+      els.currentName.textContent = `Артикул: ${item.sku || "—"} · Количество: ${item.qty || "—"}${item.name ? " · " + item.name : ""}`;
       els.currentBarcode.textContent = item.barcode || "—";
       els.manualBarcode.value = item.barcode || "";
 
@@ -913,7 +943,7 @@
       if (isDup) {
         const others = appState.items
           .filter((x, idx) => idx !== appState.currentIndex && x.barcode === item.barcode)
-          .map(x => x.sku || x.name || "без артикула")
+          .map(x => x.code || x.sku || x.name || "без кода")
           .join(", ");
         els.duplicateWarning.textContent = `Внимание: такой штрихкод уже есть у товара: ${others}`;
         els.duplicateWarning.classList.remove("hidden");
@@ -1082,8 +1112,10 @@
       if (!appState.items.length) return;
       const rows = appState.items.map((item, index) => ({
         "№": index + 1,
+        "Код": item.code,
         "Артикул": item.sku,
         "Наименование": item.name,
+        "Количество": item.qty,
         "Штрихкод": item.barcode,
         "Статус": item.barcode ? "Отсканировано" : "Нет штрихкода",
         "Дата сканирования": item.scannedAt ? new Date(item.scannedAt).toLocaleString("ru-RU") : "",
@@ -1092,7 +1124,7 @@
       const wb = XLSX.utils.book_new();
       const ws = XLSX.utils.json_to_sheet(rows);
       ws["!cols"] = [
-        { wch: 6 }, { wch: 22 }, { wch: 48 }, { wch: 22 }, { wch: 18 }, { wch: 24 }, { wch: 18 }
+        { wch: 6 }, { wch: 18 }, { wch: 22 }, { wch: 48 }, { wch: 12 }, { wch: 22 }, { wch: 18 }, { wch: 24 }, { wch: 18 }
       ];
       XLSX.utils.book_append_sheet(wb, ws, "Штрихкоды");
       const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
@@ -1101,10 +1133,10 @@
 
     function createDemo() {
       appState.items = [
-        { id: "1", originalRowNumber: 2, sku: "TRIMMER-001", name: "Бензиновый триммер 1.8 кВт", barcode: "", scannedAt: "", status: "new", raw: {} },
-        { id: "2", originalRowNumber: 3, sku: "GEN-2500", name: "Генератор бензиновый 2.5 кВт", barcode: "", scannedAt: "", status: "new", raw: {} },
-        { id: "3", originalRowNumber: 4, sku: "WASH-220F", name: "Мойка высокого давления 220 бар", barcode: "", scannedAt: "", status: "new", raw: {} },
-        { id: "4", originalRowNumber: 5, sku: "COMP-50L", name: "Компрессор 50 л", barcode: "", scannedAt: "", status: "new", raw: {} }
+        { id: "100001", originalRowNumber: 2, code: "100001", sku: "TRIMMER-001", name: "Бензиновый триммер 1.8 кВт", qty: "2", barcode: "", scannedAt: "", status: "new", raw: {} },
+        { id: "100002", originalRowNumber: 3, code: "100002", sku: "GEN-2500", name: "Генератор бензиновый 2.5 кВт", qty: "1", barcode: "", scannedAt: "", status: "new", raw: {} },
+        { id: "100003", originalRowNumber: 4, code: "100003", sku: "WASH-220F", name: "Мойка высокого давления 220 бар", qty: "4", barcode: "", scannedAt: "", status: "new", raw: {} },
+        { id: "100004", originalRowNumber: 5, code: "100004", sku: "", name: "Компрессор 50 л", qty: "1", barcode: "", scannedAt: "", status: "new", raw: {} }
       ];
       appState.fileName = "Демо-список";
       appState.currentIndex = 0;
