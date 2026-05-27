@@ -1,0 +1,1204 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Сканер штрихкодов по списку товаров</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --card: #ffffff;
+      --text: #172033;
+      --muted: #697386;
+      --line: #dfe4ee;
+      --accent: #2563eb;
+      --accent-dark: #1d4ed8;
+      --danger: #dc2626;
+      --warning: #d97706;
+      --ok: #16a34a;
+      --soft-blue: #eff6ff;
+      --soft-red: #fef2f2;
+      --soft-yellow: #fffbeb;
+      --soft-green: #f0fdf4;
+      --shadow: 0 12px 30px rgba(23, 32, 51, 0.08);
+      --radius: 18px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.35;
+    }
+
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(246, 247, 251, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .wrap {
+      width: min(1180px, 100%);
+      margin: 0 auto;
+      padding: 16px;
+    }
+
+    .topbar {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(21px, 3vw, 32px);
+      letter-spacing: -0.03em;
+    }
+
+    .subtitle {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      padding: 16px;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: 350px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .grid { grid-template-columns: 1fr; }
+      .topbar { grid-template-columns: 1fr; }
+      header { position: static; }
+    }
+
+    button, .file-label, select, input, textarea {
+      font: inherit;
+    }
+
+    button, .file-label {
+      border: 0;
+      border-radius: 13px;
+      padding: 11px 14px;
+      background: var(--accent);
+      color: white;
+      cursor: pointer;
+      font-weight: 650;
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      gap: 8px;
+      min-height: 42px;
+      text-decoration: none;
+      user-select: none;
+    }
+
+    button:hover, .file-label:hover { background: var(--accent-dark); }
+    button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .secondary {
+      background: #eef2ff;
+      color: #26336b;
+    }
+    .secondary:hover { background: #e0e7ff; }
+
+    .ghost {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--line);
+    }
+    .ghost:hover { background: #f4f6fb; }
+
+    .danger {
+      background: var(--danger);
+      color: white;
+    }
+    .danger:hover { background: #b91c1c; }
+
+    .ok {
+      background: var(--ok);
+    }
+    .ok:hover { background: #15803d; }
+
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .stack { display: grid; gap: 12px; }
+    .spacer { height: 12px; }
+
+    input[type="file"] { display: none; }
+
+    input[type="text"], input[type="search"], select, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 11px 12px;
+      background: white;
+      color: var(--text);
+      outline: none;
+    }
+
+    input[type="text"]:focus, input[type="search"]:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    label.small {
+      display: block;
+      margin-bottom: 5px;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 650;
+    }
+
+    .hint {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .notice {
+      border: 1px solid #bfdbfe;
+      background: var(--soft-blue);
+      color: #1e3a8a;
+      border-radius: 14px;
+      padding: 12px;
+      font-size: 14px;
+    }
+
+    .warning {
+      border-color: #fde68a;
+      background: var(--soft-yellow);
+      color: #92400e;
+    }
+
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+    }
+
+    .stat {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      background: #fbfcff;
+    }
+    .stat .num { font-size: 24px; font-weight: 800; letter-spacing: -0.04em; }
+    .stat .label { color: var(--muted); font-size: 12px; }
+
+    .progress {
+      height: 12px;
+      border-radius: 99px;
+      background: #e5e7eb;
+      overflow: hidden;
+      border: 1px solid var(--line);
+    }
+    .progress > div {
+      height: 100%;
+      width: 0;
+      background: var(--accent);
+      transition: width 0.2s;
+    }
+
+    .filters {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .filters { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: repeat(2, 1fr); }
+    }
+
+    .list {
+      display: grid;
+      gap: 8px;
+      max-height: calc(100vh - 250px);
+      overflow: auto;
+      padding-right: 2px;
+    }
+
+    @media (max-width: 860px) {
+      .list { max-height: none; overflow: visible; }
+    }
+
+    .item {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      border: 1px solid var(--line);
+      background: white;
+      border-radius: 15px;
+      padding: 12px;
+      cursor: pointer;
+    }
+
+    .item:hover { border-color: #bfdbfe; background: #fbfdff; }
+    .item.active { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12); }
+    .item.duplicate { border-color: #f59e0b; background: var(--soft-yellow); }
+    .item.scanned { background: var(--soft-green); }
+
+    .sku {
+      font-weight: 800;
+      word-break: break-word;
+    }
+    .name {
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 2px;
+      word-break: break-word;
+    }
+    .barcode {
+      margin-top: 7px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 13px;
+    }
+
+    .badge {
+      justify-self: end;
+      border-radius: 99px;
+      padding: 5px 8px;
+      font-size: 12px;
+      font-weight: 750;
+      white-space: nowrap;
+      height: fit-content;
+      border: 1px solid var(--line);
+      background: #f8fafc;
+      color: #334155;
+    }
+    .badge.ok { background: #dcfce7; color: #166534; border-color: #bbf7d0; }
+    .badge.bad { background: #fee2e2; color: #991b1b; border-color: #fecaca; }
+    .badge.warn { background: #fef3c7; color: #92400e; border-color: #fde68a; }
+
+    .current-title {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: start;
+      border-bottom: 1px solid var(--line);
+      padding-bottom: 12px;
+      margin-bottom: 12px;
+    }
+
+    .current-sku {
+      font-size: clamp(24px, 4vw, 42px);
+      font-weight: 900;
+      letter-spacing: -0.05em;
+      word-break: break-word;
+    }
+
+    .current-name {
+      color: var(--muted);
+      margin-top: 4px;
+      font-size: 15px;
+    }
+
+    .scanner-box {
+      border: 2px dashed #cbd5e1;
+      background: #f8fafc;
+      border-radius: var(--radius);
+      padding: 12px;
+      overflow: hidden;
+    }
+
+    #reader {
+      width: 100%;
+      min-height: 260px;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #0f172a;
+    }
+
+    #reader video {
+      border-radius: 14px;
+    }
+
+    .scan-result {
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      padding: 12px;
+      background: #fbfcff;
+      display: grid;
+      gap: 8px;
+    }
+
+    .big-code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: clamp(20px, 5vw, 34px);
+      font-weight: 850;
+      word-break: break-all;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+    th, td {
+      padding: 9px 8px;
+      border-bottom: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-size: 12px; }
+
+    .hidden { display: none !important; }
+
+    .footer-actions {
+      position: sticky;
+      bottom: 0;
+      z-index: 15;
+      background: rgba(246, 247, 251, 0.95);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--line);
+      padding: 10px 0 env(safe-area-inset-bottom);
+    }
+
+    .footer-actions .wrap {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+
+    .mapping-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 760px) {
+      .mapping-grid { grid-template-columns: 1fr; }
+      button, .file-label { width: 100%; }
+      .row > button, .row > .file-label { flex: 1 1 170px; }
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      z-index: 100;
+      display: grid;
+      place-items: center;
+      padding: 16px;
+    }
+
+    .modal {
+      width: min(760px, 100%);
+      max-height: 90vh;
+      overflow: auto;
+      background: white;
+      border-radius: 22px;
+      padding: 18px;
+      box-shadow: 0 24px 80px rgba(0,0,0,0.25);
+    }
+
+    .modal h2 { margin-top: 0; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap topbar">
+      <div>
+        <h1>Сканер штрихкодов по списку</h1>
+        <div class="subtitle">Загрузите Excel/CSV со списком артикулов, отсканируйте штрихкоды на Android и выгрузите результат обратно в Excel.</div>
+      </div>
+      <div class="row">
+        <label class="file-label" for="fileInput">Загрузить файл</label>
+        <input id="fileInput" type="file" accept=".xlsx,.xls,.csv" />
+        <button class="secondary" id="demoBtn" type="button">Демо</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="wrap stack">
+    <section class="notice warning" id="httpsNotice">
+      Для работы камеры откройте страницу по HTTPS или на localhost. Если открыть файл напрямую как <b>file://</b>, импорт/экспорт будут работать, но камера может не запуститься.
+    </section>
+
+    <section class="card stack" id="emptyState">
+      <h2 style="margin:0">Начало работы</h2>
+      <div class="hint">
+        На вход лучше дать таблицу с колонками: <b>Артикул</b>, <b>Наименование</b>, <b>Штрихкод</b>. Если колонки называются иначе, после загрузки можно выбрать соответствие вручную.
+      </div>
+      <div class="row">
+        <label class="file-label" for="fileInput2">Загрузить Excel/CSV</label>
+        <input id="fileInput2" type="file" accept=".xlsx,.xls,.csv" />
+        <button class="secondary" id="demoBtn2" type="button">Открыть демо-список</button>
+      </div>
+    </section>
+
+    <section class="card stack hidden" id="mappingPanel">
+      <h2 style="margin:0">Проверьте колонки</h2>
+      <div class="hint">Я попытался определить колонки автоматически. Если ошибся — выберите нужные поля и нажмите “Импортировать”.</div>
+      <div class="mapping-grid">
+        <div>
+          <label class="small" for="skuColumn">Артикул / SKU</label>
+          <select id="skuColumn"></select>
+        </div>
+        <div>
+          <label class="small" for="nameColumn">Наименование</label>
+          <select id="nameColumn"></select>
+        </div>
+        <div>
+          <label class="small" for="barcodeColumn">Штрихкод</label>
+          <select id="barcodeColumn"></select>
+        </div>
+      </div>
+      <div class="row">
+        <button id="applyMappingBtn" type="button">Импортировать</button>
+        <button class="ghost" id="cancelMappingBtn" type="button">Отмена</button>
+      </div>
+      <div id="previewTable"></div>
+    </section>
+
+    <section class="grid hidden" id="appPanel">
+      <aside class="card stack">
+        <div class="stats">
+          <div class="stat">
+            <div class="num" id="totalCount">0</div>
+            <div class="label">Всего товаров</div>
+          </div>
+          <div class="stat">
+            <div class="num" id="scannedCount">0</div>
+            <div class="label">Отсканировано</div>
+          </div>
+          <div class="stat">
+            <div class="num" id="leftCount">0</div>
+            <div class="label">Осталось</div>
+          </div>
+          <div class="stat">
+            <div class="num" id="duplicateCount">0</div>
+            <div class="label">Дубли</div>
+          </div>
+        </div>
+
+        <div class="progress"><div id="progressBar"></div></div>
+        <div class="hint" id="projectInfo"></div>
+
+        <div class="filters">
+          <div>
+            <label class="small" for="searchInput">Поиск</label>
+            <input id="searchInput" type="search" placeholder="Артикул, название, штрихкод" />
+          </div>
+          <div>
+            <label class="small" for="filterSelect">Фильтр</label>
+            <select id="filterSelect">
+              <option value="all">Все</option>
+              <option value="unscanned">Не отсканированные</option>
+              <option value="scanned">Отсканированные</option>
+              <option value="duplicates">Дубли штрихкодов</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row">
+          <button id="nextUnscannedBtn" class="secondary" type="button">Следующий без штрихкода</button>
+          <button id="exportBtn" class="ok" type="button">Экспорт Excel</button>
+        </div>
+
+        <div class="list" id="itemList"></div>
+      </aside>
+
+      <section class="card stack">
+        <div id="noSelection" class="notice">Выберите товар из списка слева или нажмите “Следующий без штрихкода”.</div>
+
+        <div id="currentPanel" class="hidden stack">
+          <div class="current-title">
+            <div>
+              <div class="current-sku" id="currentSku"></div>
+              <div class="current-name" id="currentName"></div>
+            </div>
+            <span class="badge" id="currentStatus"></span>
+          </div>
+
+          <div class="scan-result">
+            <label class="small">Текущий штрихкод</label>
+            <div class="big-code" id="currentBarcode">—</div>
+            <div class="hint" id="currentMeta"></div>
+          </div>
+
+          <div class="scanner-box stack">
+            <div class="row">
+              <button id="startScanBtn" type="button">Сканировать камерой</button>
+              <button id="stopScanBtn" class="danger hidden" type="button">Остановить камеру</button>
+              <button id="clearBarcodeBtn" class="ghost" type="button">Очистить штрихкод</button>
+            </div>
+            <div id="reader"></div>
+            <div class="hint" id="scanHint">После успешного сканирования код сохранится в выбранный товар, камера остановится, а приложение перейдёт к следующему товару без штрихкода.</div>
+          </div>
+
+          <div class="stack">
+            <div>
+              <label class="small" for="manualBarcode">Ручной ввод</label>
+              <input id="manualBarcode" type="text" inputmode="numeric" placeholder="Введите штрихкод вручную, если камера не считала" />
+            </div>
+            <div class="row">
+              <button id="saveManualBtn" class="secondary" type="button">Сохранить вручную</button>
+              <button id="prevBtn" class="ghost" type="button">Предыдущий</button>
+              <button id="nextBtn" class="ghost" type="button">Следующий</button>
+            </div>
+          </div>
+
+          <div id="duplicateWarning" class="notice warning hidden"></div>
+        </div>
+      </section>
+    </section>
+  </main>
+
+  <div class="footer-actions hidden" id="footerActions">
+    <div class="wrap">
+      <button id="footerScanBtn" type="button">Сканировать выбранный</button>
+      <button id="footerNextBtn" class="secondary" type="button">Следующий</button>
+      <button id="footerExportBtn" class="ok" type="button">Экспорт</button>
+      <button id="resetBtn" class="ghost" type="button">Новый список</button>
+    </div>
+  </div>
+
+  <div id="resumeModal" class="modal-backdrop hidden">
+    <div class="modal stack">
+      <h2>Найден сохранённый список</h2>
+      <div id="resumeText" class="hint"></div>
+      <div class="row">
+        <button id="resumeBtn" type="button">Продолжить</button>
+        <button id="discardResumeBtn" class="danger" type="button">Удалить и начать заново</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = "barcode-list-scanner-v1";
+
+    let appState = {
+      items: [],
+      currentIndex: -1,
+      fileName: "",
+      importedAt: null,
+      rawRows: [],
+      headers: []
+    };
+
+    let html5QrCode = null;
+    let isScanning = false;
+    let lastScanned = "";
+    let lastScanAt = 0;
+
+    const els = {
+      fileInput: document.getElementById("fileInput"),
+      fileInput2: document.getElementById("fileInput2"),
+      demoBtn: document.getElementById("demoBtn"),
+      demoBtn2: document.getElementById("demoBtn2"),
+      emptyState: document.getElementById("emptyState"),
+      mappingPanel: document.getElementById("mappingPanel"),
+      appPanel: document.getElementById("appPanel"),
+      footerActions: document.getElementById("footerActions"),
+      skuColumn: document.getElementById("skuColumn"),
+      nameColumn: document.getElementById("nameColumn"),
+      barcodeColumn: document.getElementById("barcodeColumn"),
+      applyMappingBtn: document.getElementById("applyMappingBtn"),
+      cancelMappingBtn: document.getElementById("cancelMappingBtn"),
+      previewTable: document.getElementById("previewTable"),
+      totalCount: document.getElementById("totalCount"),
+      scannedCount: document.getElementById("scannedCount"),
+      leftCount: document.getElementById("leftCount"),
+      duplicateCount: document.getElementById("duplicateCount"),
+      progressBar: document.getElementById("progressBar"),
+      projectInfo: document.getElementById("projectInfo"),
+      searchInput: document.getElementById("searchInput"),
+      filterSelect: document.getElementById("filterSelect"),
+      nextUnscannedBtn: document.getElementById("nextUnscannedBtn"),
+      exportBtn: document.getElementById("exportBtn"),
+      itemList: document.getElementById("itemList"),
+      noSelection: document.getElementById("noSelection"),
+      currentPanel: document.getElementById("currentPanel"),
+      currentSku: document.getElementById("currentSku"),
+      currentName: document.getElementById("currentName"),
+      currentStatus: document.getElementById("currentStatus"),
+      currentBarcode: document.getElementById("currentBarcode"),
+      currentMeta: document.getElementById("currentMeta"),
+      startScanBtn: document.getElementById("startScanBtn"),
+      stopScanBtn: document.getElementById("stopScanBtn"),
+      clearBarcodeBtn: document.getElementById("clearBarcodeBtn"),
+      manualBarcode: document.getElementById("manualBarcode"),
+      saveManualBtn: document.getElementById("saveManualBtn"),
+      prevBtn: document.getElementById("prevBtn"),
+      nextBtn: document.getElementById("nextBtn"),
+      duplicateWarning: document.getElementById("duplicateWarning"),
+      footerScanBtn: document.getElementById("footerScanBtn"),
+      footerNextBtn: document.getElementById("footerNextBtn"),
+      footerExportBtn: document.getElementById("footerExportBtn"),
+      resetBtn: document.getElementById("resetBtn"),
+      resumeModal: document.getElementById("resumeModal"),
+      resumeText: document.getElementById("resumeText"),
+      resumeBtn: document.getElementById("resumeBtn"),
+      discardResumeBtn: document.getElementById("discardResumeBtn"),
+      httpsNotice: document.getElementById("httpsNotice")
+    };
+
+    function normalizeHeader(value) {
+      return String(value || "").trim().toLowerCase().replace(/\s+/g, " ");
+    }
+
+    function clean(value) {
+      return String(value ?? "").trim();
+    }
+
+    function isSecureCameraContext() {
+      return location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1";
+    }
+
+    function saveState() {
+      if (!appState.items.length) return;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({
+        items: appState.items,
+        currentIndex: appState.currentIndex,
+        fileName: appState.fileName,
+        importedAt: appState.importedAt,
+        savedAt: new Date().toISOString()
+      }));
+    }
+
+    function loadSavedState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return null;
+        const saved = JSON.parse(raw);
+        if (!Array.isArray(saved.items) || !saved.items.length) return null;
+        return saved;
+      } catch (err) {
+        console.warn("Cannot load saved state", err);
+        return null;
+      }
+    }
+
+    function clearSavedState() {
+      localStorage.removeItem(STORAGE_KEY);
+    }
+
+    function guessColumn(headers, kind) {
+      const normalized = headers.map(h => normalizeHeader(h));
+      const patterns = {
+        sku: ["артикул", "sku", "offer", "offer_id", "код товара", "код", "vendor code", "vendorcode", "модель"],
+        name: ["наименование", "название", "товар", "имя", "name", "product", "description", "описание"],
+        barcode: ["штрихкод", "штрих-код", "barcode", "bar code", "ean", "ean13", "ean-13", "upc", "gtin"]
+      }[kind];
+
+      for (const p of patterns) {
+        const exact = normalized.findIndex(h => h === p);
+        if (exact !== -1) return headers[exact];
+      }
+      for (const p of patterns) {
+        const partial = normalized.findIndex(h => h.includes(p));
+        if (partial !== -1) return headers[partial];
+      }
+      return headers[0] || "";
+    }
+
+    function populateColumnSelect(selectEl, headers, selected, allowEmpty = false) {
+      selectEl.innerHTML = "";
+      if (allowEmpty) {
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "— нет / создать пустое поле —";
+        selectEl.appendChild(opt);
+      }
+      headers.forEach(header => {
+        const opt = document.createElement("option");
+        opt.value = header;
+        opt.textContent = header;
+        if (header === selected) opt.selected = true;
+        selectEl.appendChild(opt);
+      });
+    }
+
+    function showMapping(rows, fileName) {
+      const first = rows[0] || {};
+      const headers = Object.keys(first);
+      appState.rawRows = rows;
+      appState.headers = headers;
+      appState.fileName = fileName || "Список товаров";
+
+      populateColumnSelect(els.skuColumn, headers, guessColumn(headers, "sku"));
+      populateColumnSelect(els.nameColumn, headers, guessColumn(headers, "name"));
+      populateColumnSelect(els.barcodeColumn, headers, guessColumn(headers, "barcode"), true);
+
+      renderPreview(rows.slice(0, 5), headers);
+      els.emptyState.classList.add("hidden");
+      els.appPanel.classList.add("hidden");
+      els.footerActions.classList.add("hidden");
+      els.mappingPanel.classList.remove("hidden");
+    }
+
+    function renderPreview(rows, headers) {
+      const safeHeaders = headers.slice(0, 8);
+      const html = `
+        <div class="spacer"></div>
+        <div class="hint">Первые строки файла:</div>
+        <div style="overflow:auto; border:1px solid var(--line); border-radius:14px;">
+          <table>
+            <thead><tr>${safeHeaders.map(h => `<th>${escapeHtml(h)}</th>`).join("")}</tr></thead>
+            <tbody>
+              ${rows.map(r => `<tr>${safeHeaders.map(h => `<td>${escapeHtml(clean(r[h]))}</td>`).join("")}</tr>`).join("")}
+            </tbody>
+          </table>
+        </div>`;
+      els.previewTable.innerHTML = html;
+    }
+
+    function applyMapping() {
+      const skuCol = els.skuColumn.value;
+      const nameCol = els.nameColumn.value;
+      const barcodeCol = els.barcodeColumn.value;
+
+      if (!skuCol) {
+        alert("Выберите колонку с артикулом/SKU.");
+        return;
+      }
+
+      const items = appState.rawRows
+        .map((row, idx) => ({
+          id: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${idx}-${Math.random()}`,
+          originalRowNumber: idx + 2,
+          sku: clean(row[skuCol]),
+          name: nameCol ? clean(row[nameCol]) : "",
+          barcode: barcodeCol ? clean(row[barcodeCol]) : "",
+          scannedAt: barcodeCol && clean(row[barcodeCol]) ? new Date().toISOString() : "",
+          status: barcodeCol && clean(row[barcodeCol]) ? "scanned" : "new",
+          raw: row
+        }))
+        .filter(item => item.sku || item.name || item.barcode);
+
+      if (!items.length) {
+        alert("Не нашёл строк с товарами. Проверьте файл и выбранные колонки.");
+        return;
+      }
+
+      appState.items = items;
+      appState.currentIndex = findFirstUnscannedIndex();
+      appState.importedAt = new Date().toISOString();
+      saveState();
+      renderApp();
+    }
+
+    function renderApp() {
+      els.mappingPanel.classList.add("hidden");
+      els.emptyState.classList.add("hidden");
+      els.appPanel.classList.remove("hidden");
+      els.footerActions.classList.remove("hidden");
+      renderStats();
+      renderList();
+      renderCurrent();
+    }
+
+    function renderStats() {
+      const total = appState.items.length;
+      const scanned = appState.items.filter(i => i.barcode).length;
+      const left = total - scanned;
+      const duplicateBarcodes = getDuplicateBarcodeSet();
+      const duplicateItems = appState.items.filter(i => i.barcode && duplicateBarcodes.has(i.barcode)).length;
+      const pct = total ? Math.round(scanned / total * 100) : 0;
+
+      els.totalCount.textContent = total;
+      els.scannedCount.textContent = scanned;
+      els.leftCount.textContent = left;
+      els.duplicateCount.textContent = duplicateItems;
+      els.progressBar.style.width = pct + "%";
+
+      const imported = appState.importedAt ? new Date(appState.importedAt).toLocaleString("ru-RU") : "";
+      els.projectInfo.textContent = `${appState.fileName || "Список"}${imported ? " · импорт: " + imported : ""} · готово ${pct}%`;
+    }
+
+    function getDuplicateBarcodeSet() {
+      const counts = new Map();
+      appState.items.forEach(item => {
+        if (!item.barcode) return;
+        counts.set(item.barcode, (counts.get(item.barcode) || 0) + 1);
+      });
+      return new Set([...counts.entries()].filter(([, count]) => count > 1).map(([code]) => code));
+    }
+
+    function getFilteredItems() {
+      const q = normalizeHeader(els.searchInput.value);
+      const filter = els.filterSelect.value;
+      const dupes = getDuplicateBarcodeSet();
+
+      return appState.items
+        .map((item, index) => ({ item, index }))
+        .filter(({ item }) => {
+          if (filter === "unscanned" && item.barcode) return false;
+          if (filter === "scanned" && !item.barcode) return false;
+          if (filter === "duplicates" && (!item.barcode || !dupes.has(item.barcode))) return false;
+          if (!q) return true;
+          const haystack = normalizeHeader(`${item.sku} ${item.name} ${item.barcode}`);
+          return haystack.includes(q);
+        });
+    }
+
+    function renderList() {
+      const dupes = getDuplicateBarcodeSet();
+      const filtered = getFilteredItems();
+
+      if (!filtered.length) {
+        els.itemList.innerHTML = `<div class="notice">По текущему поиску и фильтру ничего не найдено.</div>`;
+        return;
+      }
+
+      els.itemList.innerHTML = filtered.map(({ item, index }) => {
+        const duplicate = item.barcode && dupes.has(item.barcode);
+        const scanned = !!item.barcode;
+        const active = index === appState.currentIndex;
+        const classes = ["item", active ? "active" : "", scanned ? "scanned" : "", duplicate ? "duplicate" : ""].join(" ");
+        const badgeClass = duplicate ? "warn" : scanned ? "ok" : "bad";
+        const badgeText = duplicate ? "дубль" : scanned ? "готово" : "нет кода";
+        return `
+          <div class="${classes}" data-index="${index}">
+            <div>
+              <div class="sku">${escapeHtml(item.sku || "Без артикула")}</div>
+              <div class="name">${escapeHtml(item.name || "")}</div>
+              <div class="barcode">${item.barcode ? escapeHtml(item.barcode) : "—"}</div>
+            </div>
+            <span class="badge ${badgeClass}">${badgeText}</span>
+          </div>`;
+      }).join("");
+
+      els.itemList.querySelectorAll(".item").forEach(node => {
+        node.addEventListener("click", () => selectIndex(Number(node.dataset.index)));
+      });
+    }
+
+    function renderCurrent() {
+      const item = appState.items[appState.currentIndex];
+      if (!item) {
+        els.noSelection.classList.remove("hidden");
+        els.currentPanel.classList.add("hidden");
+        return;
+      }
+
+      const duplicateSet = getDuplicateBarcodeSet();
+      const isDup = item.barcode && duplicateSet.has(item.barcode);
+
+      els.noSelection.classList.add("hidden");
+      els.currentPanel.classList.remove("hidden");
+      els.currentSku.textContent = item.sku || "Без артикула";
+      els.currentName.textContent = item.name || "";
+      els.currentBarcode.textContent = item.barcode || "—";
+      els.manualBarcode.value = item.barcode || "";
+
+      els.currentStatus.className = "badge " + (isDup ? "warn" : item.barcode ? "ok" : "bad");
+      els.currentStatus.textContent = isDup ? "дубль" : item.barcode ? "отсканировано" : "нужен штрихкод";
+
+      const meta = [];
+      if (item.scannedAt) meta.push("Сканирование/изменение: " + new Date(item.scannedAt).toLocaleString("ru-RU"));
+      meta.push("Строка исходного файла: " + item.originalRowNumber);
+      els.currentMeta.textContent = meta.join(" · ");
+
+      if (isDup) {
+        const others = appState.items
+          .filter((x, idx) => idx !== appState.currentIndex && x.barcode === item.barcode)
+          .map(x => x.sku || x.name || "без артикула")
+          .join(", ");
+        els.duplicateWarning.textContent = `Внимание: такой штрихкод уже есть у товара: ${others}`;
+        els.duplicateWarning.classList.remove("hidden");
+      } else {
+        els.duplicateWarning.classList.add("hidden");
+      }
+    }
+
+    function selectIndex(index) {
+      if (index < 0 || index >= appState.items.length) return;
+      appState.currentIndex = index;
+      saveState();
+      renderStats();
+      renderList();
+      renderCurrent();
+      if (window.innerWidth < 860) {
+        document.getElementById("currentPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    function findFirstUnscannedIndex(start = 0) {
+      if (!appState.items.length) return -1;
+      for (let i = start; i < appState.items.length; i++) {
+        if (!appState.items[i].barcode) return i;
+      }
+      for (let i = 0; i < start; i++) {
+        if (!appState.items[i].barcode) return i;
+      }
+      return 0;
+    }
+
+    function goNextUnscanned() {
+      const start = appState.currentIndex >= 0 ? appState.currentIndex + 1 : 0;
+      const next = findFirstUnscannedIndex(start);
+      if (next === -1) {
+        alert("Все товары уже отсканированы.");
+        return;
+      }
+      selectIndex(next);
+    }
+
+    function saveBarcodeToCurrent(barcode, source = "camera") {
+      const item = appState.items[appState.currentIndex];
+      const value = clean(barcode);
+      if (!item || !value) return;
+      item.barcode = value;
+      item.scannedAt = new Date().toISOString();
+      item.status = source;
+      saveState();
+      renderStats();
+      renderList();
+      renderCurrent();
+    }
+
+    function clearCurrentBarcode() {
+      const item = appState.items[appState.currentIndex];
+      if (!item) return;
+      if (!confirm("Очистить штрихкод у выбранного товара?")) return;
+      item.barcode = "";
+      item.scannedAt = "";
+      item.status = "new";
+      saveState();
+      renderStats();
+      renderList();
+      renderCurrent();
+    }
+
+    async function startScanner() {
+      if (!appState.items[appState.currentIndex]) {
+        alert("Сначала выберите товар.");
+        return;
+      }
+
+      if (!isSecureCameraContext()) {
+        alert("Камера в браузере обычно работает только на HTTPS или localhost. Разместите этот HTML как страницу по HTTPS, например на GitHub Pages/Cloudflare Pages/Netlify, или запустите локальный сервер.");
+        return;
+      }
+
+      if (!window.Html5Qrcode) {
+        alert("Не загрузилась библиотека сканирования. Проверьте интернет или подключите html5-qrcode локально.");
+        return;
+      }
+
+      if (isScanning) return;
+
+      try {
+        html5QrCode = new Html5Qrcode("reader");
+        const config = {
+          fps: 12,
+          qrbox: (viewfinderWidth, viewfinderHeight) => {
+            const width = Math.floor(viewfinderWidth * 0.9);
+            const height = Math.floor(Math.min(viewfinderHeight * 0.45, 180));
+            return { width, height };
+          },
+          aspectRatio: 1.777,
+          formatsToSupport: [
+            Html5QrcodeSupportedFormats.EAN_13,
+            Html5QrcodeSupportedFormats.EAN_8,
+            Html5QrcodeSupportedFormats.CODE_128,
+            Html5QrcodeSupportedFormats.CODE_39,
+            Html5QrcodeSupportedFormats.CODE_93,
+            Html5QrcodeSupportedFormats.UPC_A,
+            Html5QrcodeSupportedFormats.UPC_E,
+            Html5QrcodeSupportedFormats.ITF,
+            Html5QrcodeSupportedFormats.QR_CODE
+          ]
+        };
+
+        await html5QrCode.start(
+          { facingMode: "environment" },
+          config,
+          async decodedText => {
+            const now = Date.now();
+            const code = clean(decodedText);
+            if (!code) return;
+            if (code === lastScanned && now - lastScanAt < 1800) return;
+            lastScanned = code;
+            lastScanAt = now;
+            saveBarcodeToCurrent(code, "camera");
+            await stopScanner();
+            setTimeout(goNextUnscanned, 250);
+          },
+          () => {}
+        );
+
+        isScanning = true;
+        els.startScanBtn.classList.add("hidden");
+        els.stopScanBtn.classList.remove("hidden");
+        els.footerScanBtn.textContent = "Камера включена";
+      } catch (err) {
+        console.error(err);
+        alert("Не удалось запустить камеру. Проверьте разрешение камеры, HTTPS и доступность камеры на телефоне.");
+      }
+    }
+
+    async function stopScanner() {
+      if (!html5QrCode || !isScanning) return;
+      try {
+        await html5QrCode.stop();
+        await html5QrCode.clear();
+      } catch (err) {
+        console.warn("Stop scanner error", err);
+      }
+      isScanning = false;
+      html5QrCode = null;
+      els.startScanBtn.classList.remove("hidden");
+      els.stopScanBtn.classList.add("hidden");
+      els.footerScanBtn.textContent = "Сканировать выбранный";
+    }
+
+    async function handleFile(file) {
+      if (!file) return;
+      const data = await file.arrayBuffer();
+      const workbook = XLSX.read(data, { type: "array" });
+      const firstSheetName = workbook.SheetNames[0];
+      const sheet = workbook.Sheets[firstSheetName];
+      const rows = XLSX.utils.sheet_to_json(sheet, { defval: "" });
+      if (!rows.length) {
+        alert("Файл пустой или первая вкладка не содержит таблицу.");
+        return;
+      }
+      showMapping(rows, file.name);
+    }
+
+    function exportExcel() {
+      if (!appState.items.length) return;
+      const rows = appState.items.map((item, index) => ({
+        "№": index + 1,
+        "Артикул": item.sku,
+        "Наименование": item.name,
+        "Штрихкод": item.barcode,
+        "Статус": item.barcode ? "Отсканировано" : "Нет штрихкода",
+        "Дата сканирования": item.scannedAt ? new Date(item.scannedAt).toLocaleString("ru-RU") : "",
+        "Строка исходного файла": item.originalRowNumber
+      }));
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.json_to_sheet(rows);
+      ws["!cols"] = [
+        { wch: 6 }, { wch: 22 }, { wch: 48 }, { wch: 22 }, { wch: 18 }, { wch: 24 }, { wch: 18 }
+      ];
+      XLSX.utils.book_append_sheet(wb, ws, "Штрихкоды");
+      const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
+      XLSX.writeFile(wb, `barcode-result-${stamp}.xlsx`);
+    }
+
+    function createDemo() {
+      appState.items = [
+        { id: "1", originalRowNumber: 2, sku: "TRIMMER-001", name: "Бензиновый триммер 1.8 кВт", barcode: "", scannedAt: "", status: "new", raw: {} },
+        { id: "2", originalRowNumber: 3, sku: "GEN-2500", name: "Генератор бензиновый 2.5 кВт", barcode: "", scannedAt: "", status: "new", raw: {} },
+        { id: "3", originalRowNumber: 4, sku: "WASH-220F", name: "Мойка высокого давления 220 бар", barcode: "", scannedAt: "", status: "new", raw: {} },
+        { id: "4", originalRowNumber: 5, sku: "COMP-50L", name: "Компрессор 50 л", barcode: "", scannedAt: "", status: "new", raw: {} }
+      ];
+      appState.fileName = "Демо-список";
+      appState.currentIndex = 0;
+      appState.importedAt = new Date().toISOString();
+      saveState();
+      renderApp();
+    }
+
+    function resetApp() {
+      if (!confirm("Удалить текущий список и сохранённый прогресс?")) return;
+      stopScanner();
+      clearSavedState();
+      appState = { items: [], currentIndex: -1, fileName: "", importedAt: null, rawRows: [], headers: [] };
+      els.appPanel.classList.add("hidden");
+      els.mappingPanel.classList.add("hidden");
+      els.footerActions.classList.add("hidden");
+      els.emptyState.classList.remove("hidden");
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "")
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function attachEvents() {
+      els.fileInput.addEventListener("change", e => handleFile(e.target.files[0]));
+      els.fileInput2.addEventListener("change", e => handleFile(e.target.files[0]));
+      els.demoBtn.addEventListener("click", createDemo);
+      els.demoBtn2.addEventListener("click", createDemo);
+      els.applyMappingBtn.addEventListener("click", applyMapping);
+      els.cancelMappingBtn.addEventListener("click", () => {
+        els.mappingPanel.classList.add("hidden");
+        if (appState.items.length) renderApp(); else els.emptyState.classList.remove("hidden");
+      });
+      els.searchInput.addEventListener("input", renderList);
+      els.filterSelect.addEventListener("change", renderList);
+      els.nextUnscannedBtn.addEventListener("click", goNextUnscanned);
+      els.exportBtn.addEventListener("click", exportExcel);
+      els.startScanBtn.addEventListener("click", startScanner);
+      els.stopScanBtn.addEventListener("click", stopScanner);
+      els.clearBarcodeBtn.addEventListener("click", clearCurrentBarcode);
+      els.saveManualBtn.addEventListener("click", () => {
+        saveBarcodeToCurrent(els.manualBarcode.value, "manual");
+        goNextUnscanned();
+      });
+      els.manualBarcode.addEventListener("keydown", e => {
+        if (e.key === "Enter") {
+          saveBarcodeToCurrent(els.manualBarcode.value, "manual");
+          goNextUnscanned();
+        }
+      });
+      els.prevBtn.addEventListener("click", () => selectIndex(Math.max(0, appState.currentIndex - 1)));
+      els.nextBtn.addEventListener("click", () => selectIndex(Math.min(appState.items.length - 1, appState.currentIndex + 1)));
+      els.footerScanBtn.addEventListener("click", startScanner);
+      els.footerNextBtn.addEventListener("click", goNextUnscanned);
+      els.footerExportBtn.addEventListener("click", exportExcel);
+      els.resetBtn.addEventListener("click", resetApp);
+      els.resumeBtn.addEventListener("click", () => {
+        const saved = loadSavedState();
+        if (!saved) return;
+        appState.items = saved.items;
+        appState.currentIndex = Number.isInteger(saved.currentIndex) ? saved.currentIndex : findFirstUnscannedIndex();
+        appState.fileName = saved.fileName || "Список товаров";
+        appState.importedAt = saved.importedAt || null;
+        els.resumeModal.classList.add("hidden");
+        renderApp();
+      });
+      els.discardResumeBtn.addEventListener("click", () => {
+        clearSavedState();
+        els.resumeModal.classList.add("hidden");
+      });
+      window.addEventListener("beforeunload", () => stopScanner());
+    }
+
+    function init() {
+      attachEvents();
+      if (isSecureCameraContext()) {
+        els.httpsNotice.classList.add("hidden");
+      }
+
+      const saved = loadSavedState();
+      if (saved) {
+        const scanned = saved.items.filter(i => i.barcode).length;
+        const savedAt = saved.savedAt ? new Date(saved.savedAt).toLocaleString("ru-RU") : "";
+        els.resumeText.innerHTML = `Файл: <b>${escapeHtml(saved.fileName || "Список")}</b><br>Товаров: <b>${saved.items.length}</b><br>Отсканировано: <b>${scanned}</b><br>${savedAt ? "Сохранено: <b>" + savedAt + "</b>" : ""}`;
+        els.resumeModal.classList.remove("hidden");
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>
